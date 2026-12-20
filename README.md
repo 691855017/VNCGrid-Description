@@ -34,13 +34,16 @@ macOS 上的批量 VNC 监控工具：一次导入多台主机的 IP，自动建
 - **状态显示**：主面板实时显示每台主机是否已连接、账号、所属桌面窗口数
 - **本地持久化**：主机、偏好、桌面配置保存在 `~/Library/Application Support/VNCGrid/`
 
-### 关于"多桌面"与 macOS Spaces
+### 关于"多桌面"与 macOS Spaces（真实桌面投放）
 
-AppKit 公开 API **无法把窗口投放到指定的第 N 个虚拟桌面**（没有 Space ID API）。因此本项目：
+AppKit 公开 API **无法把已存在的窗口投放到指定的第 N 个虚拟桌面**（没有 Space ID API）。本工具采用可行路径实现真实投放：
 
-- **桌面配置**在 App 内实现：每个桌面是一组 IP + 排列参数的命名集合，打开/关闭是批量操作，不依赖系统 Spaces。
-- **Spaces 策略**每个桌面可选：
-  - `当前桌面`（`moveToActiveSpace`）：窗口跟随创建时的桌面
+- **先切换、再创建**：每个桌面可设置"目标桌面 1-9"。打开桌面时先通过 AppleScript（`System Events`）发出 `Ctrl+数字` 切到目标 Space，再批量创建 VNC 窗口——窗口会落在创建时所在的桌面，从而实现"指定 IP 组在指定桌面打开并排列"。
+- **一次性授权**：发送系统按键需"辅助功能"权限。首次点主界面 **"授权桌面控制"**，在弹出的系统设置中勾选本 App（或允许）。本工具是独立 AppKit 应用、非沙盒，不需要 macos-native-bridge 的桥接应用。
+- **未授权时降级**：不填目标桌面，或系统未授权时，窗口仍在当前桌面正常创建与排列，不影响其他功能。
+- **目标桌面序号**：macOS 默认快捷键 `Ctrl+1`…`Ctrl+9` 对应前 9 个桌面；若你在系统设置里改过该快捷键，请保持一致。
+- **Spaces 策略**每个桌面仍可选：
+  - `当前桌面`（`moveToActiveSpace`）：窗口只在创建它的桌面显示
   - `所有桌面`（`canJoinAllSpaces`）：窗口在所有虚拟桌面都可见
 
 > 账号说明：RFB 3.8 标准的 VNC Authentication **只使用密码**，没有用户名字段。`username` 作为元数据保存并展示（便于区分同一 IP 的不同凭据、为将来扩展 Apple 认证 type 30 预留），标准认证时不会发送到服务端。
@@ -116,7 +119,7 @@ swift run -c release VNCGrid   # 启动 AppKit 界面与菜单栏
 swift test
 ```
 
-覆盖：窗口数量 1–20 的 frame 数量一致性、窗口不重叠且不越界、网格行列计算、横排/竖排、主机解析与去重、带账号密码的导入解析、桌面模型编解码与旧数据兼容。
+覆盖：窗口数量 1–20 的 frame 数量一致性、窗口不重叠且不越界、网格行列计算、横排/竖排、主机解析与去重、带账号密码的导入解析、桌面模型编解码与旧数据兼容、目标桌面序号规范化与编解码。
 
 ## 项目结构
 
@@ -125,7 +128,7 @@ Package.swift
 Sources/
   VNCGridCore/         纯逻辑层（可测试，无框架依赖）
     HostEntry.swift      主机模型 / 批量解析 / 账号密码解析
-    Desk.swift           ★ 桌面配置模型 / Spaces 策略
+    Desk.swift           ★ 桌面配置模型 / Spaces 策略 / 目标桌面序号
     RFBProtocol.swift    RFB 常量 / 像素格式 / 大端读写
     GridLayout.swift     ★ 按窗口数量排列的核心算法
     Keysym.swift         键码 → X11 keysym 映射
@@ -135,6 +138,7 @@ Sources/
     VNCView.swift        渲染 + 鼠标/键盘输入
     VNCSessionWindowController.swift  单会话窗口
     SessionManager.swift ★ 批量连接 + 桌面分组 + 一键关闭 + 自动排列
+    SpaceActivator.swift ★ AppleScript 切换目标 macOS 桌面（辅助功能权限）
     MainViewController.swift  主控制面板（桌面管理区）
     HostStore.swift      主机 / 偏好 / 桌面配置持久化
     AppDelegate.swift    入口
