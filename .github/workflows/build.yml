@@ -7,8 +7,9 @@ on:
 
 jobs:
   build:
-    # macOS 13 运行器预装 Xcode 14，可编译部署目标为 macOS 11 的工程
-    runs-on: macos-13
+    # macos-13 标签已退役会导致任务永久排队；改用当前有效的 macos-latest
+    # Xcode 16/26 可编译部署目标为 macOS 11 的工程
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
