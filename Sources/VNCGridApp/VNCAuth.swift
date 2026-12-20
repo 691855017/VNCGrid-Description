@@ -38,6 +38,8 @@ enum VNCAuth {
     private static func desEncrypt(block: [UInt8], key: [UInt8]) -> [UInt8]? {
         var out = [UInt8](repeating: 0, count: 8)
         var outLength: size_t = 0
+        // 在闭包外取值，避免闭包内同时读写 out 触发 Swift 独占访问冲突
+        let outCount = out.count
         let status = key.withUnsafeBytes { keyPtr in
             block.withUnsafeBytes { dataPtr in
                 out.withUnsafeMutableBytes { outPtr in
@@ -48,7 +50,7 @@ enum VNCAuth {
                         keyPtr.baseAddress, kCCKeySizeDES,
                         nil,
                         dataPtr.baseAddress, block.count,
-                        outPtr.baseAddress, out.count,
+                        outPtr.baseAddress, outCount,
                         &outLength
                     )
                 }
