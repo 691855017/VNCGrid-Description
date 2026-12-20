@@ -1,0 +1,17 @@
+# Swift build
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

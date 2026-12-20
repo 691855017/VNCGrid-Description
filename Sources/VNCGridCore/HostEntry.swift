@@ -1,0 +1,83 @@
+import Foundation
+
+/// 一个 VNC 目标主机条目。Core Data / Codable 持久化用。
+public struct HostEntry: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var host: String
+    public var port: UInt16
+    public var enabled: Bool
+
+    public init(
+        id: UUID = UUID(),
+        name: String = "",
+        host: String,
+        port: UInt16 = 5900,
+        enabled: Bool = true
+    ) {
+        self.id = id
+        self.name = name.isEmpty ? host : name
+        self.host = host
+        self.port = port
+        self.enabled = enabled
+    }
+
+    public var endpoint: String { "\(host):\(port)" }
+
+    /// 解析一行文本为 HostEntry。
+    /// 支持格式：
+    ///   host
+    ///   host:port
+    ///   name, host, port
+    ///   host:port, name
+    public static func parse(line raw: String) -> HostEntry? {
+        let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty, !line.hasPrefix("#") else { return nil }
+
+        let parts = line.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+
+        func parseHostPort(_ s: String) -> (String, UInt16)? {
+            if let colon = s.lastIndex(of: ":"),
+               let p = UInt16(s[s.index(after: colon)...]), p > 0 {
+                return (String(s[..<colon]), p)
+            }
+            return (s, 5900)
+        }
+
+        if parts.count == 1 {
+            let (h, p) = parseHostPort(parts[0])
+            return HostEntry(host: h, port: p)
+        }
+        if parts.count == 2 {
+            // "host:port, name" 或 "name, host:port"
+            let firstHasPort = parts[0].contains(":")
+            if firstHasPort {
+                let (h, p) = parseHostPort(parts[0])
+                return HostEntry(name: parts[1].isEmpty ? h : parts[1], host: h, port: p)
+            } else {
+                let (h, p) = parseHostPort(parts[1])
+                return HostEntry(name: parts[0], host: h, port: p)
+            }
+        }
+        if parts.count >= 3 {
+            let (h, p) = parseHostPort(parts[1])
+            let port = parts[2].isEmpty ? p : (UInt16(parts[2]) ?? p)
+            return HostEntry(name: parts[0], host: h, port: port)
+        }
+        return nil
+    }
+
+    /// 批量解析多行文本，自动去重（按 host:port）。
+    public static func parse(text: String) -> [HostEntry] {
+        var seen = Set<String>()
+        var result: [HostEntry] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard let e = parse(line: String(line)) else { continue }
+            if seen.insert(e.endpoint).inserted {
+                result.append(e)
+            }
+        }
+        return result
+    }
+}
