@@ -46,5 +46,27 @@ final class DeskTests: XCTestCase {
         let decoded = try JSONDecoder().decode(Desk.self, from: Data(json.utf8))
         XCTAssertEqual(decoded.name, "旧桌面")
         XCTAssertEqual(decoded.spacePolicy, .activeSpace)
+        XCTAssertNil(decoded.targetSpace)
+    }
+
+    func testSpaceNumberNormalize() {
+        XCTAssertEqual(SpaceNumber.normalize(1), 1)
+        XCTAssertEqual(SpaceNumber.normalize(9), 9)
+        XCTAssertNil(SpaceNumber.normalize(0))
+        XCTAssertNil(SpaceNumber.normalize(-1))
+        XCTAssertNil(SpaceNumber.normalize(10))
+    }
+
+    func testDeskTargetSpaceRoundTrip() throws {
+        let desk = Desk(name: "桌面3", targetSpace: 3)
+        XCTAssertEqual(desk.targetSpace, 3)
+        let data = try JSONEncoder().encode(desk)
+        let decoded = try JSONDecoder().decode(Desk.self, from: data)
+        XCTAssertEqual(decoded.targetSpace, 3)
+    }
+
+    func testDeskClampsInvalidTargetSpace() {
+        XCTAssertNil(Desk(name: "越界", targetSpace: 42).targetSpace)
+        XCTAssertNil(Desk(name: "零", targetSpace: 0).targetSpace)
     }
 }
