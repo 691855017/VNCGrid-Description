@@ -16,7 +16,7 @@ public struct LayoutRect: Equatable, Sendable {
 }
 
 /// 自动排列模式。
-public enum ArrangeMode: String, CaseIterable, Sendable {
+public enum ArrangeMode: String, Codable, CaseIterable, Sendable {
     case autoGrid = "自动网格"
     case horizontal = "水平平铺"
     case vertical = "垂直平铺"
