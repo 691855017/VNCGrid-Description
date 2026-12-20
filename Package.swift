@@ -3,8 +3,10 @@ import PackageDescription
 
 let package = Package(
     name: "VNCGrid",
+    // 最低部署目标：macOS 11（Big Sur，早期内部版本号 10.16）。
+    // 覆盖 macOS 11.x 及更高全部版本；代码中未使用 macOS 12/13 专属 API。
     platforms: [
-        .macOS(.v13)
+        .macOS(.v11)
     ],
     products: [
         .executable(name: "VNCGrid", targets: ["VNCGridApp"])
