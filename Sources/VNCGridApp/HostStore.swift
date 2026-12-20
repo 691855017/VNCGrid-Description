@@ -10,15 +10,17 @@ final class HostStore {
     private let hostsURL: URL
     private let settingsURL: URL
 
-    private(set) var hosts: [HostEntry] = []
+    var hosts: [HostEntry] = []
 
     struct Settings: Codable {
         var autoArrange: Bool = true
         var arrangeMode: String = ArrangeMode.autoGrid.rawValue
         var spacing: Double = 12
         var targetAspect: Double = 16.0 / 10.0
+        /// 全局 VNC 密码：批量导入的主机默认使用该密码。
+        var password: String = ""
     }
-    private(set) var settings = Settings()
+    var settings = Settings()
 
     private init() {
         let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
