@@ -10,20 +10,40 @@ macOS 上的批量 VNC 监控工具：一次导入多台主机的 IP，自动建
 
 ## 功能
 
-- **批量导入主机**：从 `.txt` / `.csv` 导入，每行一个，支持
-  - `192.168.1.10`
+- **批量导入主机 + 账号密码绑定**：从 `.txt` / `.csv` 导入，每行一个，支持
+  - `192.168.1.10` （默认端口 5900）
   - `192.168.1.10:5900`
-  - `名称, 192.168.1.10:5900`
-  - 自动按 `host:port` 去重、跳过注释行（`#`）
+  - `192.168.1.10:5900, admin, pass123` （IP:端口, 账号, 密码）
+  - `192.168.1.10:5900, admin, pass123, 机房A` （+ 名称）
+  - `192.168.1.10, 5900, admin, pass123, 机房A` （端口独立成列）
+  - 自动按 `host:port` 去重、跳过注释行（`#`）；留空的密码自动套用界面上的"默认 VNC 密码"
 - **批量连接**：一键连接全部启用的主机，每台一个独立窗口
+- **多桌面配置**（新增）：把一组指定 IP 保存为一个"桌面"，每个桌面可绑定
+  - 自己的账号密码、排列方式、间距、宽高比
+  - `打开此桌面`：批量连接该组 IP 并按该桌面的配置排列窗口
+  - `关闭此桌面`：只关闭该桌面的全部 VNC 窗口
+  - `关闭当前桌面`：关闭当前活动桌面的全部窗口
+  - `关闭所有窗口`：一键关闭全部 VNC 窗口（含手动连接的）
+  - 桌面配置持久化到 `~/Library/Application Support/VNCGrid/desks.json`
 - **自动窗口排列**（核心）：连接数变化时自动重排
   - 自动网格：根据窗口数量与屏幕宽高比，计算最接近目标比例的行列数
   - 水平平铺 / 垂直平铺 / 层叠
   - 可配置间距与目标宽高比；不满一行时居中
 - **远程控制**：鼠标左/右键、拖动、滚轮；键盘按键与修饰键（已内置常用键码 → X11 keysym 映射）
 - **剪贴板同步**：接收服务器 `ServerCutText`
-- **状态显示**：主面板实时显示每台主机是否已连接
-- **本地持久化**：主机列表与排列偏好保存在 `~/Library/Application Support/VNCGrid/`
+- **状态显示**：主面板实时显示每台主机是否已连接、账号、所属桌面窗口数
+- **本地持久化**：主机、偏好、桌面配置保存在 `~/Library/Application Support/VNCGrid/`
+
+### 关于"多桌面"与 macOS Spaces
+
+AppKit 公开 API **无法把窗口投放到指定的第 N 个虚拟桌面**（没有 Space ID API）。因此本项目：
+
+- **桌面配置**在 App 内实现：每个桌面是一组 IP + 排列参数的命名集合，打开/关闭是批量操作，不依赖系统 Spaces。
+- **Spaces 策略**每个桌面可选：
+  - `当前桌面`（`moveToActiveSpace`）：窗口跟随创建时的桌面
+  - `所有桌面`（`canJoinAllSpaces`）：窗口在所有虚拟桌面都可见
+
+> 账号说明：RFB 3.8 标准的 VNC Authentication **只使用密码**，没有用户名字段。`username` 作为元数据保存并展示（便于区分同一 IP 的不同凭据、为将来扩展 Apple 认证 type 30 预留），标准认证时不会发送到服务端。
 
 ## 协议支持
 
@@ -36,6 +56,7 @@ macOS 上的批量 VNC 监控工具：一次导入多台主机的 IP，自动建
 
 **已知限制**：
 - 不支持 Tight/VNC Auth 之外的认证（如 Apple 账户的 Diffie-Hellman / security type 30）
+- `username` 仅作本地元数据，标准 VNC 认证不发送用户名
 - 不加密传输，请在可信内网或 VPN 中使用
 - 每次帧缓冲更新会重建整张 `CGImage`，高分辨率多开时 CPU 偏高（见下方优化方向）
 
@@ -95,7 +116,7 @@ swift run -c release VNCGrid   # 启动 AppKit 界面与菜单栏
 swift test
 ```
 
-覆盖：窗口数量 1–20 的 frame 数量一致性、窗口不重叠且不越界、网格行列计算、横排/竖排、主机解析与去重。
+覆盖：窗口数量 1–20 的 frame 数量一致性、窗口不重叠且不越界、网格行列计算、横排/竖排、主机解析与去重、带账号密码的导入解析、桌面模型编解码与旧数据兼容。
 
 ## 项目结构
 
@@ -103,7 +124,8 @@ swift test
 Package.swift
 Sources/
   VNCGridCore/         纯逻辑层（可测试，无框架依赖）
-    HostEntry.swift      主机模型与批量解析
+    HostEntry.swift      主机模型 / 批量解析 / 账号密码解析
+    Desk.swift           ★ 桌面配置模型 / Spaces 策略
     RFBProtocol.swift    RFB 常量 / 像素格式 / 大端读写
     GridLayout.swift     ★ 按窗口数量排列的核心算法
     Keysym.swift         键码 → X11 keysym 映射
@@ -112,9 +134,9 @@ Sources/
     VNCAuth.swift        VNC DES 认证
     VNCView.swift        渲染 + 鼠标/键盘输入
     VNCSessionWindowController.swift  单会话窗口
-    SessionManager.swift ★ 批量连接 + 自动排列协调
-    MainViewController.swift  主控制面板
-    HostStore.swift      本地持久化
+    SessionManager.swift ★ 批量连接 + 桌面分组 + 一键关闭 + 自动排列
+    MainViewController.swift  主控制面板（桌面管理区）
+    HostStore.swift      主机 / 偏好 / 桌面配置持久化
     AppDelegate.swift    入口
 Tests/VNCGridCoreTests/
 ```
