@@ -6,6 +6,8 @@ final class VNCSessionWindowController: NSWindowController, NSWindowDelegate {
 
     let connection: VNCConnection
     let host: HostEntry
+    /// 该窗口所属的桌面配置 ID（手动连接的窗口为 nil）。
+    let deskID: UUID?
 
     /// 窗口被用户关闭时通知会话管理器（用于重新排列）。
     var onClose: ((VNCSessionWindowController) -> Void)?
@@ -13,8 +15,9 @@ final class VNCSessionWindowController: NSWindowController, NSWindowDelegate {
     private let vncView = VNCView(frame: .zero)
     private var statusLabel = NSTextField(labelWithString: "连接中…")
 
-    init(host: HostEntry) {
+    init(host: HostEntry, deskID: UUID? = nil, spacePolicy: DeskSpacePolicy = .activeSpace) {
         self.host = host
+        self.deskID = deskID
         self.connection = VNCConnection(host: host)
 
         let window = NSWindow(
@@ -25,6 +28,16 @@ final class VNCSessionWindowController: NSWindowController, NSWindowDelegate {
         )
         window.title = "\(host.name) — 连接中…"
         window.minSize = NSSize(width: 320, height: 200)
+        // macOS Spaces 行为：公开 API 无法指定投放到第 N 个桌面，
+        // 只能选择跟随当前桌面或出现在所有桌面。
+        var behavior = window.collectionBehavior
+        switch spacePolicy {
+        case .activeSpace:
+            behavior.insert(.moveToActiveSpace)
+        case .allSpaces:
+            behavior.insert(.canJoinAllSpaces)
+        }
+        window.collectionBehavior = behavior
         super.init(window: window)
         window.delegate = self
         setupView()
