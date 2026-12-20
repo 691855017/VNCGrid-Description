@@ -115,12 +115,13 @@ final class VNCConnection {
             }
             self.readExact(count) { [weak self] types in
                 guard let self = self else { return }
-                let available = types.map { RFBSecurityType(rawValue: $0) }
+                // compactMap 得到非可选数组，避免 .none 被推断为 Optional.none
+                let available = types.compactMap { RFBSecurityType(rawValue: $0) }
                 if available.contains(.vncAuthentication) {
                     self.send(Data([RFBSecurityType.vncAuthentication.rawValue])) { [weak self] in
                         self?.performVNCAuth()
                     }
-                } else if available.contains(.none) {
+                } else if available.contains(RFBSecurityType.none) {
                     self.send(Data([RFBSecurityType.none.rawValue])) { [weak self] in
                         self?.readSecurityResult()
                     }
