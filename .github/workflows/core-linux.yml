@@ -1,0 +1,21 @@
+name: Core Build & Test (Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 显示工具链版本
+        run: swift --version
+
+      - name: 仅编译纯逻辑层（不依赖 AppKit）
+        run: swift build --target VNCGridCore
+
+      - name: 运行核心逻辑单元测试
+        run: swift test --filter VNCGridCoreTests
