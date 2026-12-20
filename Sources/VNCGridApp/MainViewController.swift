@@ -19,6 +19,7 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
     private let deskPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let deskNameField = NSTextField(frame: .zero)
     private let deskPolicyPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let deskSpaceField = NSTextField(frame: .zero)
     private let deskStatusLabel = NSTextField(labelWithString: "未打开桌面")
 
     override func loadView() {
@@ -101,6 +102,13 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         deskPolicyPopup.removeAllItems()
         deskPolicyPopup.addItems(withTitles: DeskSpacePolicy.allCases.map { $0.rawValue })
 
+        deskSpaceField.placeholderString = "目标桌面 1-9"
+        deskSpaceField.font = .systemFont(ofSize: 12)
+        deskSpaceField.bezelStyle = .roundedBezel
+
+        let grantAccessButton = NSButton(
+            title: "授权桌面控制", target: self, action: #selector(grantAccessibility(_:))
+        )
         let saveDeskButton = NSButton(title: "保存桌面", target: self, action: #selector(saveDesk(_:)))
         let deleteDeskButton = NSButton(title: "删除桌面", target: self, action: #selector(deleteDesk(_:)))
         let openDeskButton = NSButton(title: "打开此桌面", target: self, action: #selector(openDesk(_:)))
@@ -111,7 +119,9 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
             NSTextField(labelWithString: "桌面："), deskPopup, deskNameField,
             saveDeskButton, deleteDeskButton,
             NSTextField(labelWithString: "Spaces："), deskPolicyPopup,
-            openDeskButton, closeDeskButton, closeCurrentButton
+            NSTextField(labelWithString: "目标桌面："), deskSpaceField,
+            openDeskButton, closeDeskButton, closeCurrentButton,
+            grantAccessButton
         ])
         deskRow.orientation = .horizontal
         deskRow.spacing = 6
@@ -218,7 +228,33 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         } else {
             deskPopup.addItems(withTitles: store.desks.map { $0.name })
         }
+        deskPopup.target = self
+        deskPopup.action = #selector(deskSelectionChanged(_:))
+        if let space = selectedDesk()?.targetSpace {
+            deskSpaceField.stringValue = String(space)
+        } else {
+            deskSpaceField.stringValue = ""
+        }
         updateDeskStatus()
+    }
+
+    @objc private func deskSelectionChanged(_ sender: Any) {
+        if let space = selectedDesk()?.targetSpace {
+            deskSpaceField.stringValue = String(space)
+        } else {
+            deskSpaceField.stringValue = ""
+        }
+        updateDeskStatus()
+    }
+
+    @objc private func grantAccessibility(_ sender: Any) {
+        if SpaceActivator.isTrusted {
+            updateStatus("桌面控制已授权")
+            return
+        }
+        _ = SpaceActivator.requestAccess()
+        SpaceActivator.openAccessibilitySettings()
+        updateStatus("请在系统设置中勾选本 App 的辅助功能权限，然后重试")
     }
 
     private func selectedDesk() -> Desk? {
@@ -234,7 +270,8 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         let openCount = sessionManager.windowCount(forDesk: desk.id)
         let active = sessionManager.activeDeskID == desk.id
-        deskStatusLabel.stringValue = "\(desk.name) · \(desk.hosts.count) 个 IP · 已开 \(openCount) 窗口\(active ? " · 当前桌面" : "")"
+        let spaceText = desk.targetSpace.map { " · 目标桌面 \($0)" } ?? ""
+        deskStatusLabel.stringValue = "\(desk.name) · \(desk.hosts.count) 个 IP · 已开 \(openCount) 窗口\(spaceText)\(active ? " · 当前桌面" : "")"
     }
 
     @objc private func saveDesk(_ sender: Any) {
@@ -261,17 +298,20 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         let spacingValue = Double(spacingField.stringValue) ?? 12
         let aspectValue = Double(aspectField.stringValue) ?? 1.6
+        let targetSpace = Int(deskSpaceField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines))
 
         if let existing = selectedDesk() {
             let updated = Desk(
                 id: existing.id, name: name, hosts: prepared, arrangeMode: mode,
-                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy
+                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy,
+                targetSpace: targetSpace
             )
             store.updateDesk(updated)
         } else {
             let desk = Desk(
                 name: name, hosts: prepared, arrangeMode: mode,
-                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy
+                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy,
+                targetSpace: targetSpace
             )
             store.addDesk(desk)
         }
@@ -298,10 +338,14 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
             showError("请先保存一个桌面配置")
             return
         }
+        var permissionHint = ""
+        if let space = desk.targetSpace, !SpaceActivator.isTrusted {
+            permissionHint = "（未获辅助功能授权，未能切到桌面 \(space)；点「授权桌面控制」后重试）"
+        }
         sessionManager.defaultPassword = passwordField.stringValue
         sessionManager.openDesk(desk)
         updateDeskStatus()
-        updateStatus("已打开桌面「\(desk.name)」，正在连接 \(desk.hosts.count) 个 IP…")
+        updateStatus("已打开桌面「\(desk.name)」，正在连接 \(desk.hosts.count) 个 IP…\(permissionHint)")
     }
 
     @objc private func closeDesk(_ sender: Any) {
