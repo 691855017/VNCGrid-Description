@@ -13,6 +13,7 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
     private let autoArrangeCheckbox = NSButton(checkboxWithTitle: "连接数变化时自动排列", target: nil, action: nil)
     private let spacingField = NSTextField(frame: .zero)
     private let aspectField = NSTextField(frame: .zero)
+    private let passwordField = NSSecureTextField(frame: .zero)
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
@@ -91,11 +92,16 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         aspectField.font = .systemFont(ofSize: 12)
         aspectField.bezelStyle = .roundedBezel
 
+        passwordField.placeholderString = "VNC 密码（可选）"
+        passwordField.font = .systemFont(ofSize: 12)
+        passwordField.bezelStyle = .roundedBezel
+
         let settingsRow = NSStackView(views: [
             NSTextField(labelWithString: "排列方式："), modePopup,
             autoArrangeCheckbox,
             NSTextField(labelWithString: "间距："), spacingField,
-            NSTextField(labelWithString: "宽高比："), aspectField
+            NSTextField(labelWithString: "宽高比："), aspectField,
+            NSTextField(labelWithString: "密码："), passwordField
         ])
         settingsRow.orientation = .horizontal
         settingsRow.spacing = 8
@@ -139,12 +145,15 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         }
         spacingField.stringValue = String(format: "%.0f", s.spacing)
         aspectField.stringValue = String(format: "%.2f", s.targetAspect)
+        passwordField.stringValue = s.password
         modePopup.target = self
         modePopup.action = #selector(settingsChanged(_:))
         spacingField.target = self
         spacingField.action = #selector(settingsChanged(_:))
         aspectField.target = self
         aspectField.action = #selector(settingsChanged(_:))
+        passwordField.target = self
+        passwordField.action = #selector(settingsChanged(_:))
     }
 
     // MARK: - 表格数据源
@@ -237,12 +246,19 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
             connectAll(sender)
             return
         }
-        sessionManager.connect(hosts: [store.hosts[row]])
+        var target = store.hosts[row]
+        target.password = store.settings.password
+        sessionManager.connect(hosts: [target])
         updateStatus()
     }
 
     @objc private func connectAll(_ sender: Any) {
-        let targets = store.hosts.filter { $0.enabled }
+        let password = store.settings.password
+        let targets = store.hosts.filter { $0.enabled }.map { h -> HostEntry in
+            var copy = h
+            if copy.password.isEmpty { copy.password = password }
+            return copy
+        }
         guard !targets.isEmpty else {
             updateStatus("没有可连接的主机")
             return
@@ -288,6 +304,7 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         store.settings.arrangeMode = mode.rawValue
         store.settings.spacing = Double(spacingField.stringValue) ?? 12
         store.settings.targetAspect = Double(aspectField.stringValue) ?? 1.6
+        store.settings.password = passwordField.stringValue
 
         sessionManager.autoArrange = store.settings.autoArrange
         sessionManager.arrangeMode = mode
