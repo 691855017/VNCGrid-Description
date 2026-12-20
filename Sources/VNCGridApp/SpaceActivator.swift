@@ -37,7 +37,8 @@ enum SpaceActivator {
     /// - returns: 调用后是否已获得授权（用户可能在弹窗后仍需去系统设置勾选）。
     @discardableResult
     static func requestAccess() -> Bool {
-        let options: CFDictionary = [kAXTrustedCheckOptionPrompt as String: true] as CFDictionary
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options: CFDictionary = [key: true] as CFDictionary
         return AXIsProcessTrustedWithOptions(options)
     }
 
