@@ -1,7 +1,7 @@
 import AppKit
 import VNCGridCore
 
-/// 主控制面板：管理主机列表、批量连接、排列参数。
+/// 主控制面板：管理主机列表、桌面配置、批量连接、排列参数与一键关闭。
 final class MainViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
 
     private let store = HostStore.shared
@@ -15,8 +15,14 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
     private let aspectField = NSTextField(frame: .zero)
     private let passwordField = NSSecureTextField(frame: .zero)
 
+    // 桌面管理区
+    private let deskPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let deskNameField = NSTextField(frame: .zero)
+    private let deskPolicyPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let deskStatusLabel = NSTextField(labelWithString: "未打开桌面")
+
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 780, height: 660))
     }
 
     override func viewDidLoad() {
@@ -24,32 +30,41 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         buildUI()
         loadSettingsIntoUI()
         store.load()
+        reloadDesks()
         tableView.reloadData()
         updateStatus()
 
+        sessionManager.defaultPassword = store.settings.password
         sessionManager.onSessionsChanged = { [weak self] in
-            DispatchQueue.main.async { self?.tableView.reloadData() }
+            DispatchQueue.main.async {
+                self?.tableView.reloadData()
+                self?.updateDeskStatus()
+                self?.updateStatus()
+            }
         }
     }
 
     // MARK: - UI 构建
 
     private func buildUI() {
-        // 表格列
         let enabledColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("enabled"))
         enabledColumn.title = "启用"
-        enabledColumn.width = 44
+        enabledColumn.width = 40
         let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
         nameColumn.title = "名称"
-        nameColumn.width = 160
+        nameColumn.width = 120
         let hostColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("host"))
         hostColumn.title = "地址"
-        hostColumn.width = 180
+        hostColumn.width = 150
+        let accountColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("account"))
+        accountColumn.title = "账号"
+        accountColumn.width = 90
         let statusColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("status"))
         statusColumn.title = "状态"
-        statusColumn.width = 140
+        statusColumn.width = 110
 
-        [enabledColumn, nameColumn, hostColumn, statusColumn].forEach { tableView.addTableColumn($0) }
+        [enabledColumn, nameColumn, hostColumn, accountColumn, statusColumn]
+            .forEach { tableView.addTableColumn($0) }
         tableView.dataSource = self
         tableView.delegate = self
         tableView.rowHeight = 26
@@ -62,24 +77,51 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         scrollView.documentView = tableView
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-        // 按钮行
+        // 第一行：主机操作
         let addButton = NSButton(title: "添加", target: self, action: #selector(addHost(_:)))
         let importButton = NSButton(title: "批量导入…", target: self, action: #selector(importHosts(_:)))
         let removeButton = NSButton(title: "移除选中", target: self, action: #selector(removeSelected(_:)))
         let connectButton = NSButton(title: "连接选中", target: self, action: #selector(connectSelected(_:)))
         let connectAllButton = NSButton(title: "连接全部", target: self, action: #selector(connectAll(_:)))
-        let disconnectAllButton = NSButton(title: "断开全部", target: self, action: #selector(disconnectAll(_:)))
         let arrangeButton = NSButton(title: "立即排列", target: self, action: #selector(arrangeNow(_:)))
 
         let buttonRow = NSStackView(views: [
             addButton, importButton, removeButton,
-            connectButton, connectAllButton, disconnectAllButton, arrangeButton
+            connectButton, connectAllButton, arrangeButton
         ])
         buttonRow.orientation = .horizontal
-        buttonRow.spacing = 8
+        buttonRow.spacing = 6
         buttonRow.translatesAutoresizingMaskIntoConstraints = false
 
-        // 排列参数行
+        // 第二行：桌面管理
+        deskNameField.placeholderString = "新桌面名称"
+        deskNameField.font = .systemFont(ofSize: 12)
+        deskNameField.bezelStyle = .roundedBezel
+
+        deskPolicyPopup.removeAllItems()
+        deskPolicyPopup.addItems(withTitles: DeskSpacePolicy.allCases.map { $0.rawValue })
+
+        let saveDeskButton = NSButton(title: "保存桌面", target: self, action: #selector(saveDesk(_:)))
+        let deleteDeskButton = NSButton(title: "删除桌面", target: self, action: #selector(deleteDesk(_:)))
+        let openDeskButton = NSButton(title: "打开此桌面", target: self, action: #selector(openDesk(_:)))
+        let closeDeskButton = NSButton(title: "关闭此桌面", target: self, action: #selector(closeDesk(_:)))
+        let closeCurrentButton = NSButton(title: "关闭当前桌面", target: self, action: #selector(closeCurrentDesk(_:)))
+
+        let deskRow = NSStackView(views: [
+            NSTextField(labelWithString: "桌面："), deskPopup, deskNameField,
+            saveDeskButton, deleteDeskButton,
+            NSTextField(labelWithString: "Spaces："), deskPolicyPopup,
+            openDeskButton, closeDeskButton, closeCurrentButton
+        ])
+        deskRow.orientation = .horizontal
+        deskRow.spacing = 6
+        deskRow.translatesAutoresizingMaskIntoConstraints = false
+
+        deskStatusLabel.font = .systemFont(ofSize: 11)
+        deskStatusLabel.textColor = .secondaryLabelColor
+        deskStatusLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        // 第三行：排列参数 + 密码 + 一键关闭
         modePopup.removeAllItems()
         modePopup.addItems(withTitles: ArrangeMode.allCases.map { $0.rawValue })
         autoArrangeCheckbox.target = self
@@ -92,19 +134,20 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         aspectField.font = .systemFont(ofSize: 12)
         aspectField.bezelStyle = .roundedBezel
 
-        passwordField.placeholderString = "VNC 密码（可选）"
+        passwordField.placeholderString = "默认 VNC 密码（可选）"
         passwordField.font = .systemFont(ofSize: 12)
         passwordField.bezelStyle = .roundedBezel
 
+        let closeAllButton = NSButton(title: "关闭所有窗口", target: self, action: #selector(disconnectAll(_:)))
+
         let settingsRow = NSStackView(views: [
-            NSTextField(labelWithString: "排列方式："), modePopup,
-            autoArrangeCheckbox,
+            NSTextField(labelWithString: "排列："), modePopup, autoArrangeCheckbox,
             NSTextField(labelWithString: "间距："), spacingField,
-            NSTextField(labelWithString: "宽高比："), aspectField,
-            NSTextField(labelWithString: "密码："), passwordField
+            NSTextField(labelWithString: "比例："), aspectField,
+            NSTextField(labelWithString: "密码："), passwordField, closeAllButton
         ])
         settingsRow.orientation = .horizontal
-        settingsRow.spacing = 8
+        settingsRow.spacing = 6
         settingsRow.translatesAutoresizingMaskIntoConstraints = false
 
         statusLabel.font = .systemFont(ofSize: 12)
@@ -112,16 +155,26 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         view.addSubview(buttonRow)
+        view.addSubview(deskRow)
+        view.addSubview(deskStatusLabel)
         view.addSubview(scrollView)
         view.addSubview(settingsRow)
         view.addSubview(statusLabel)
 
         NSLayoutConstraint.activate([
-            buttonRow.topAnchor.constraint(equalTo: view.topAnchor, constant: 16),
+            buttonRow.topAnchor.constraint(equalTo: view.topAnchor, constant: 14),
             buttonRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             buttonRow.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
 
-            scrollView.topAnchor.constraint(equalTo: buttonRow.bottomAnchor, constant: 12),
+            deskRow.topAnchor.constraint(equalTo: buttonRow.bottomAnchor, constant: 10),
+            deskRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            deskRow.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+
+            deskStatusLabel.topAnchor.constraint(equalTo: deskRow.bottomAnchor, constant: 6),
+            deskStatusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            deskStatusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+
+            scrollView.topAnchor.constraint(equalTo: deskStatusLabel.bottomAnchor, constant: 8),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
             scrollView.bottomAnchor.constraint(equalTo: settingsRow.topAnchor, constant: -12),
@@ -156,6 +209,118 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         passwordField.action = #selector(settingsChanged(_:))
     }
 
+    // MARK: - 桌面管理
+
+    private func reloadDesks() {
+        deskPopup.removeAllItems()
+        if store.desks.isEmpty {
+            deskPopup.addItem(withTitle: "（尚无桌面配置）")
+        } else {
+            deskPopup.addItems(withTitles: store.desks.map { $0.name })
+        }
+        updateDeskStatus()
+    }
+
+    private func selectedDesk() -> Desk? {
+        let index = deskPopup.indexOfSelectedItem
+        guard index >= 0, index < store.desks.count else { return nil }
+        return store.desks[index]
+    }
+
+    private func updateDeskStatus() {
+        guard let desk = selectedDesk() else {
+            deskStatusLabel.stringValue = "未定义桌面配置 · 先添加主机，再输入名称点「保存桌面」"
+            return
+        }
+        let openCount = sessionManager.windowCount(forDesk: desk.id)
+        let active = sessionManager.activeDeskID == desk.id
+        deskStatusLabel.stringValue = "\(desk.name) · \(desk.hosts.count) 个 IP · 已开 \(openCount) 窗口\(active ? " · 当前桌面" : "")"
+    }
+
+    @objc private func saveDesk(_ sender: Any) {
+        let name = deskNameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            showError("请输入桌面名称")
+            return
+        }
+        let enabledHosts = store.hosts.filter { $0.enabled }
+        guard !enabledHosts.isEmpty else {
+            showError("主机列表为空，请先添加或导入 IP")
+            return
+        }
+        let policy = DeskSpacePolicy.allCases[
+            deskPolicyPopup.indexOfSelectedItem.clamped(to: 0...DeskSpacePolicy.allCases.count - 1)
+        ]
+        let mode = ArrangeMode.allCases[
+            modePopup.indexOfSelectedItem.clamped(to: 0...ArrangeMode.allCases.count - 1)
+        ]
+        let prepared = enabledHosts.map { h -> HostEntry in
+            var copy = h
+            if copy.password.isEmpty { copy.password = passwordField.stringValue }
+            return copy
+        }
+        let spacingValue = Double(spacingField.stringValue) ?? 12
+        let aspectValue = Double(aspectField.stringValue) ?? 1.6
+
+        if let existing = selectedDesk() {
+            let updated = Desk(
+                id: existing.id, name: name, hosts: prepared, arrangeMode: mode,
+                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy
+            )
+            store.updateDesk(updated)
+        } else {
+            let desk = Desk(
+                name: name, hosts: prepared, arrangeMode: mode,
+                spacing: spacingValue, targetAspect: aspectValue, spacePolicy: policy
+            )
+            store.addDesk(desk)
+        }
+        reloadDesks()
+        deskNameField.stringValue = ""
+        updateStatus("桌面「\(name)」已保存（\(prepared.count) 个 IP）")
+    }
+
+    @objc private func deleteDesk(_ sender: Any) {
+        guard let desk = selectedDesk() else {
+            showError("请先选择一个桌面")
+            return
+        }
+        if sessionManager.activeDeskID == desk.id {
+            sessionManager.closeDesk(id: desk.id)
+        }
+        store.removeDesk(id: desk.id)
+        reloadDesks()
+        updateStatus("桌面「\(desk.name)」已删除")
+    }
+
+    @objc private func openDesk(_ sender: Any) {
+        guard let desk = selectedDesk() else {
+            showError("请先保存一个桌面配置")
+            return
+        }
+        sessionManager.defaultPassword = passwordField.stringValue
+        sessionManager.openDesk(desk)
+        updateDeskStatus()
+        updateStatus("已打开桌面「\(desk.name)」，正在连接 \(desk.hosts.count) 个 IP…")
+    }
+
+    @objc private func closeDesk(_ sender: Any) {
+        guard let desk = selectedDesk() else { return }
+        sessionManager.closeDesk(id: desk.id)
+        updateDeskStatus()
+        updateStatus("已关闭桌面「\(desk.name)」的全部窗口")
+    }
+
+    @objc private func closeCurrentDesk(_ sender: Any) {
+        guard sessionManager.activeDeskID != nil else {
+            updateStatus("当前没有打开的桌面")
+            return
+        }
+        sessionManager.closeCurrentDesk()
+        updateDeskStatus()
+        updateStatus("已关闭当前桌面的全部窗口")
+    }
+
     // MARK: - 表格数据源
 
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -183,6 +348,11 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
             field.lineBreakMode = .byTruncatingTail
             return field
 
+        case "account":
+            let field = NSTextField(labelWithString: host.username.isEmpty ? "—" : host.username)
+            field.lineBreakMode = .byTruncatingTail
+            return field
+
         case "status":
             let connected = sessionManager.sessions.contains { $0.host.endpoint == host.endpoint }
             let field = NSTextField(labelWithString: connected ? "● 已连接" : "○ 未连接")
@@ -194,23 +364,25 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         }
     }
 
-    // MARK: - 操作
+    // MARK: - 主机操作
 
     @objc private func addHost(_ sender: Any) {
         let alert = NSAlert()
         alert.messageText = "添加主机"
-        alert.informativeText = "输入 IP 或主机名，可带端口（默认 5900）。\n格式：192.168.1.10 或 192.168.1.10:5900"
+        alert.informativeText = "支持：IP / IP:端口 / IP:端口, 账号, 密码, 名称"
         alert.addButton(withTitle: "添加")
         alert.addButton(withTitle: "取消")
 
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        input.placeholderString = "192.168.1.10:5900"
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        input.placeholderString = "192.168.1.10:5900, admin, pass"
         alert.accessoryView = input
 
         guard alert.runModal() == .alertFirstButtonReturn,
-              let host = HostEntry.parse(line: input.stringValue) else { return }
+              var host = HostEntry.parseWithCredentials(line: input.stringValue) else { return }
+        if host.password.isEmpty { host.password = passwordField.stringValue }
         store.addHosts([host])
         tableView.reloadData()
+        updateStatus("已添加 \(host.endpoint)")
     }
 
     @objc private func importHosts(_ sender: Any) {
@@ -220,17 +392,25 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowedFileTypes = ["txt", "csv", "text", ""]
-        panel.message = "每行一个主机，支持 host / host:port / name,host,port"
+        panel.message = "每行：IP:端口, 账号, 密码, 名称（账号密码可省略）"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             showError("无法读取文件（请使用 UTF-8 编码）")
             return
         }
-        let parsed = HostEntry.parse(text: text)
+        var parsed = HostEntry.parseWithCredentials(text: text)
+        let defaultPwd = passwordField.stringValue
+        if !defaultPwd.isEmpty {
+            parsed = parsed.map { h in
+                var copy = h
+                if copy.password.isEmpty { copy.password = defaultPwd }
+                return copy
+            }
+        }
         store.addHosts(parsed)
         tableView.reloadData()
-        updateStatus("已导入 \(parsed.count) 个主机（去重后）")
+        updateStatus("已导入 \(parsed.count) 个主机（按 IP:端口 去重）")
     }
 
     @objc private func removeSelected(_ sender: Any) {
@@ -247,7 +427,7 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
             return
         }
         var target = store.hosts[row]
-        target.password = store.settings.password
+        if target.password.isEmpty { target.password = store.settings.password }
         sessionManager.connect(hosts: [target])
         updateStatus()
     }
@@ -269,7 +449,8 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
 
     @objc private func disconnectAll(_ sender: Any) {
         sessionManager.disconnectAll()
-        updateStatus("已断开全部连接")
+        updateDeskStatus()
+        updateStatus("已关闭全部 VNC 窗口")
         tableView.reloadData()
     }
 
@@ -306,6 +487,7 @@ final class MainViewController: NSViewController, NSTableViewDataSource, NSTable
         store.settings.targetAspect = Double(aspectField.stringValue) ?? 1.6
         store.settings.password = passwordField.stringValue
 
+        sessionManager.defaultPassword = passwordField.stringValue
         sessionManager.autoArrange = store.settings.autoArrange
         sessionManager.arrangeMode = mode
         sessionManager.spacing = store.settings.spacing
