@@ -1,4 +1,6 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 5.5
+// 说明：为兼容无法安装最新版 Xcode 的环境（如 macOS 11 最高支持 Xcode 13 / Swift 5.5），
+// 工具链要求降至 5.5。项目源码未使用 Swift 5.6+ 语言特性，可安全降级。
 import PackageDescription
 
 let package = Package(

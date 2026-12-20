@@ -44,26 +44,48 @@ macOS 上的批量 VNC 监控工具：一次导入多台主机的 IP，自动建
 - **macOS 11（Big Sur，内部版本号 10.16）及以上**——包含 11 / 12 / 13 / 14 / 15 全系
   - 部署目标已设为 `macOS 11`（`Package.swift` 中的 `.macOS(.v11)`）
   - 代码中未使用 macOS 12/13 专属 API，可在 macOS 11 上原生运行
-- **构建工具**：Xcode 15+（Swift 5.9）——编译工具链版本 ≥ 最低系统版本，用较新 Xcode 编译出的程序可回退运行在 macOS 11 上
+- **构建工具（二选一，无需完整 Xcode）**：
+  - **方式 A：仅装命令行工具**（推荐，体积小、无需 App Store）——见下方"免 Xcode 构建"
+  - 方式 B：Xcode 15+（仅当你已安装时）
+  - 本工程 `swift-tools-version: 5.5`，兼容 Xcode 13 / Swift 5.5 及更新的工具链
 - 目标 VNC 服务端开启屏幕共享 / VNC，并设置密码
 
-## 构建与运行
+## 免 Xcode 构建（推荐）
+
+完整 Xcode 不是必需的。只需要体积约 500 MB 的 **Command Line Tools（命令行工具）**，它随 macOS 系统安装器提供，不经过 App Store。
+
+**第一步**：打开"终端"（Terminal，在 应用程序 → 实用工具 中），执行：
 
 ```sh
-# 1) 直接用 Xcode 打开 Package.swift
-open Package.swift
-
-# 2) 选择 scheme "VNCGrid"，目标选择 "My Mac"，Cmd+R 运行
+xcode-select --install
 ```
 
-命令行方式：
+弹出安装窗口后点"安装"，同意协议，等待完成（约 5–10 分钟）。
+
+**第二步**：确认工具链就绪：
 
 ```sh
+swift --version
+```
+
+能输出 Swift 版本号即成功。
+
+**第三步**：编译并运行（在 VNCGrid 目录下）：
+
+```sh
+cd VNCGrid
+swift test -c release          # 运行核心逻辑单元测试
 swift build -c release
-swift run -c release VNCGrid
+swift run -c release VNCGrid   # 启动 AppKit 界面与菜单栏
 ```
 
-> 说明：以 `swift run` 启动的是命令行可执行程序，但仍会创建完整的 AppKit 界面与菜单栏。若需要标准 `.app` 图标/Info.plist，可在 Xcode 中创建一个 macOS App target 并把 `Sources/VNCGridApp` 的源文件加入该 target。
+> 说明：以 `swift run` 启动的是命令行可执行程序，但仍会创建完整的 AppKit 界面与菜单栏。命令行工具编译出的 `.build/release/VNCGrid` 等价于 Xcode 的 Product，可直接双击运行或放进 `/Applications`。
+
+**如果 `xcode-select --install` 报错**（网络或系统限制）：到 Apple 开发者下载页 https://developer.apple.com/download/all/ 搜索并下载与你的 macOS 版本对应的 "Command Line Tools for Xcode" 的 `.pkg`，双击安装即可，同样不需要完整 Xcode。
+
+## 用 Xcode 构建（可选）
+
+若已安装 Xcode：打开 `Package.swift`，选择 scheme "VNCGrid"，目标 "My Mac"，Cmd+R 运行。若需要标准 `.app` 图标/Info.plist，可在 Xcode 中创建一个 macOS App target 并把 `Sources/VNCGridApp` 的源文件加入该 target。
 
 ## 测试
 
