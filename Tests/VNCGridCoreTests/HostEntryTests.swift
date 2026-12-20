@@ -43,7 +43,7 @@ final class HostEntryTests: XCTestCase {
         let entries = HostEntry.parse(text: """
         192.168.1.1
         192.168.1.1:5900
-        host-a:5900, 192.168.1.1
+        192.168.1.1:5900, host-a
         """)
         XCTAssertEqual(entries.count, 1)
     }
