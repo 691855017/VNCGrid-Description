@@ -1,4 +1,5 @@
 import Foundation
+import VNCGridCore
 
 /// 主机列表与偏好设置的本地持久化（JSON 文件，放在 Application Support）。
 final class HostStore {
@@ -11,7 +12,7 @@ final class HostStore {
 
     private(set) var hosts: [HostEntry] = []
 
-    private struct Settings: Codable {
+    struct Settings: Codable {
         var autoArrange: Bool = true
         var arrangeMode: String = ArrangeMode.autoGrid.rawValue
         var spacing: Double = 12
