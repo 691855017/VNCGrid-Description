@@ -39,7 +39,7 @@ final class VNCView: NSView {
             width: width,
             height: height,
             bitsPerComponent: 8,
-            bitsPerChannel: 8,
+            bitsPerPixel: 32,
             bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
