@@ -76,6 +76,11 @@ final class SessionManager {
         spacing = desk.spacing
         targetAspect = desk.targetAspect
 
+        // 真实桌面切换：先切到目标 Space，随后创建的窗口会落在该桌面。
+        if let space = desk.targetSpace {
+            _ = SpaceActivator.switchToSpace(space)
+        }
+
         let prepared = desk.uniqueHosts.map { h -> HostEntry in
             var copy = h
             if copy.password.isEmpty { copy.password = defaultPassword }
