@@ -37,7 +37,9 @@ public struct HostEntry: Codable, Equatable, Identifiable, Sendable {
         let parts = line.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
 
-        func parseHostPort(_ s: String) -> (String, UInt16)? {
+        // 该函数对任何输入都有返回值（无端口时用默认 5900），故返回非可选元组，
+        // 调用方无需解包。原声明为可选类型会导致 4 处编译错误。
+        func parseHostPort(_ s: String) -> (String, UInt16) {
             if let colon = s.lastIndex(of: ":"),
                let p = UInt16(s[s.index(after: colon)...]), p > 0 {
                 return (String(s[..<colon]), p)
