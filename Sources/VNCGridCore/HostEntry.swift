@@ -7,19 +7,34 @@ public struct HostEntry: Codable, Equatable, Identifiable, Sendable {
     public var host: String
     public var port: UInt16
     public var enabled: Bool
+    /// VNC 认证密码（最多 8 字节，RFB 3.8 限制）。连接前注入。
+    public var password: String
 
     public init(
         id: UUID = UUID(),
         name: String = "",
         host: String,
         port: UInt16 = 5900,
-        enabled: Bool = true
+        enabled: Bool = true,
+        password: String = ""
     ) {
         self.id = id
         self.name = name.isEmpty ? host : name
         self.host = host
         self.port = port
         self.enabled = enabled
+        self.password = password
+    }
+
+    /// 兼容旧版持久化的 hosts.json（无 password 字段时按空串处理）。
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        host = try c.decode(String.self, forKey: .host)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? host
+        port = try c.decodeIfPresent(UInt16.self, forKey: .port) ?? 5900
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        password = try c.decodeIfPresent(String.self, forKey: .password) ?? ""
     }
 
     public var endpoint: String { "\(host):\(port)" }
