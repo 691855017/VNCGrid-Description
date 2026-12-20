@@ -16,6 +16,7 @@ let appTargets: [Target] = [
         path: "Sources/VNCGridApp",
         linkerSettings: [
             .linkedFramework("AppKit"),
+            .linkedFramework("ApplicationServices"),
             .linkedFramework("Network"),
             .linkedFramework("CoreGraphics"),
             .linkedFramework("Security")
